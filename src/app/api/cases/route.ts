@@ -42,6 +42,8 @@ export async function POST(req: NextRequest) {
       estate: body.estate,
       flights: body.flights ?? [],
       presence: body.presence ?? null,
+      overstayChoice: body.overstayChoice ?? null,
+      parties: body.parties ?? null,
       status: body.status ?? "draft",
       lastPacket: body.lastPacket,
       createdAt: body.createdAt || now,

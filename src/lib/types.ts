@@ -60,12 +60,60 @@ export interface PresenceSegment {
   days: number;
 }
 
+/** Whether the user declared an overstay at wizard start */
+export type OverstayChoice = "yes" | "no" | null;
+
+/**
+ * A signature can be either:
+ * - "generated": the user typed a name, picked one of the SVG cursive variants
+ * - "uploaded": the user uploaded an image (stored as base64 data URL)
+ */
+export interface SignatureData {
+  mode: "generated" | "uploaded";
+  name: string;             // The signer's name (always required)
+  variantIndex?: number;    // Which generated cursive variant was chosen (0-4)
+  imageDataUrl?: string;    // base64 data URL for uploaded signature image
+}
+
+/** Insurance company details for the Cover Letter */
+export interface InsuranceDetails {
+  companyName: string;
+  companyAddress?: string;
+  headName: string;         // Head of insurance / signatory name
+  signature: SignatureData;
+}
+
+/** Embassy consular officer details */
+export interface EmbassyOfficerDetails {
+  officerName: string;
+  officerTitle: string;     // e.g. "Senior Consular Officer"
+  signature: SignatureData;
+}
+
+/** All party/signature details collected in the new wizard step */
+export interface PacketParties {
+  lawyerSignature: SignatureData;          // Affidavit + Immigration docs (5 & 6)
+  insurance: InsuranceDetails;             // Cover Letter
+  embassy: EmbassyOfficerDetails;          // Embassy Clearance Letter
+  overstayDays?: number;                   // Exact days input by user (overstay path)
+}
+
 /** Full intake payload assembled across all wizard steps */
 export interface IntakeData {
   estate: EstateBasics;
   flights: FlightRecord[];
   presence: PresenceCalculation | null;
+  overstayChoice: OverstayChoice;
+  parties: PacketParties | null;          // Collected in Step 4 (Signatures & Parties)
 }
+
+export type DocumentId =
+  | "cover_letter"
+  | "affidavit"
+  | "timeline"
+  | "embassy_clearance"
+  | "mitigation"
+  | "fine_waiver";
 
 /** Document packet metadata returned by the generation API */
 export interface GeneratedPacket {
@@ -73,7 +121,7 @@ export interface GeneratedPacket {
   generatedAt: string;
   watermarked: boolean;
   documents: {
-    id: "affidavit" | "timeline" | "mitigation";
+    id: DocumentId;
     title: string;
     included: boolean;
   }[];
@@ -111,6 +159,8 @@ export interface SavedCase {
   estate: EstateBasics;
   flights: FlightRecord[];
   presence: PresenceCalculation | null;
+  overstayChoice: OverstayChoice;
+  parties: PacketParties | null;
   status: "draft" | "previewed" | "finalized";
   lastPacket?: {
     packetId: string;

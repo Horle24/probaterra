@@ -60,10 +60,14 @@ export interface OcrExtractionResult {
   warnings: string[];
 }
 
+import { calculateArrivalDate } from "./flightDistance";
+
 /**
  * Simulates OCR + parsing for one uploaded file.
  * `fileName` and `fileSizeBytes` are used purely as a seed so repeated
  * uploads of "the same" file produce consistent mock results.
+ * Arrival date is now calculated from real great-circle distance between
+ * the origin and destination airports.
  */
 export function extractFlightDataMock(
   fileName: string,
@@ -75,10 +79,14 @@ export function extractFlightDataMock(
   const route = ROUTE_PAIRS[seededIndex(seed + "route", ROUTE_PAIRS.length)];
 
   // Push the "ticket" somewhere in the recent past relative to anchor date
-  // so generated itineraries feel plausible for an estate case in progress.
   const departure = seededDateOffset(seed + "dep", new Date(anchorDate.getTime() - 1000 * 60 * 60 * 24 * 150), 90);
-  const arrivalSameDay = new Date(departure);
-  arrivalSameDay.setHours(arrivalSameDay.getHours() + 8 + seededIndex(seed + "dur", 6));
+
+  // Calculate arrival based on real great-circle distance between airports
+  const arrivalIso = calculateArrivalDate(
+    departure.toISOString(),
+    route.origin,
+    route.destination
+  );
 
   const confidence = 0.82 + (seededIndex(seed + "conf", 16) / 100);
 
@@ -87,7 +95,7 @@ export function extractFlightDataMock(
     fileName,
     airline,
     departureDate: departure.toISOString(),
-    arrivalDate: arrivalSameDay.toISOString(),
+    arrivalDate: arrivalIso,
     origin: route.origin,
     destination: route.destination,
     confidence: Math.min(0.99, Number(confidence.toFixed(2))),

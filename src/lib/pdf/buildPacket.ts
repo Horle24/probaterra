@@ -1,9 +1,12 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { IntakeData, GeneratedPacket } from "@/lib/types";
 import { generateId } from "@/lib/utils";
+import { buildCoverLetter } from "./coverLetter";
 import { buildAffidavitPage } from "./affidavit";
 import { buildTravelTimelinePage } from "./travelTimeline";
+import { buildEmbassyClearanceLetter } from "./embassyClearance";
 import { buildMitigationLetterPage } from "./mitigationLetter";
+import { buildFineWaiverPetition } from "./fineWaiver";
 import { applyPreviewWatermark } from "./watermark";
 import { generateVerificationStamp } from "./verification";
 
@@ -12,13 +15,16 @@ interface BuildOptions {
 }
 
 /**
- * Builds the full document packet (1-3 PDFs merged into a single file)
- * from intake data, then either:
- *  - applies the diagonal "PREVIEW ONLY" watermark (paywall preview), or
- *  - stamps a verification footer on every page (paid / final copy).
+ * Assembles the full document packet, including all relevant documents
+ * based on the user's overstay declaration and the presence calculation.
  *
- * Returns base64-encoded PDF bytes plus metadata about which documents
- * were included, ready to hand back from an API route.
+ * Document order:
+ *   1. Cover Letter        (always)
+ *   2. Affidavit           (always)
+ *   3. Travel Timeline     (always)
+ *   4. Embassy Clearance   (always - content adapts for overstay vs clean)
+ *   5. Mitigation Letter   (only when overstay)
+ *   6. Fine Waiver         (only when overstay)
  */
 export async function buildDocumentPacket(
   intake: IntakeData,
@@ -28,39 +34,53 @@ export async function buildDocumentPacket(
   const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
+  const overstayActive =
+    intake.presence?.overstayDetected ||
+    intake.overstayChoice === "yes";
+
+  const totalDays = intake.parties?.overstayDays ?? intake.presence?.totalConsecutiveDays ?? 0;
   const includedDocs: GeneratedPacket["documents"] = [];
 
-  // Document 1 — always included
-  await buildAffidavitPage(pdfDoc, regularFont, boldFont, intake.estate);
-  includedDocs.push({
-    id: "affidavit",
-    title: "Affidavit of Assets & Lineage",
-    included: true,
-  });
+  // --- Document 1: Cover Letter ---
+  await buildCoverLetter(
+    pdfDoc, regularFont, boldFont,
+    intake.estate,
+    intake.overstayChoice,
+    overstayActive,
+    totalDays,
+    overstayActive ? 6 : 4,
+    intake.parties
+  );
+  includedDocs.push({ id: "cover_letter", title: "Cover Letter", included: true });
 
-  // Document 2 — always included
+  // --- Document 2: Affidavit of Assets & Lineage ---
+  await buildAffidavitPage(pdfDoc, regularFont, boldFont, intake.estate, intake.parties);
+  includedDocs.push({ id: "affidavit", title: "Affidavit of Assets & Lineage", included: true });
+
+  // --- Document 3: Travel Timeline ---
   await buildTravelTimelinePage(pdfDoc, regularFont, boldFont, intake.flights, intake.presence);
-  includedDocs.push({
-    id: "timeline",
-    title: "Chronological Travel Timeline Schedule",
-    included: true,
-  });
+  includedDocs.push({ id: "timeline", title: "Chronological Travel Timeline Schedule", included: true });
 
-  // Document 3 — conditional on overstay flag
-  const overstay = intake.presence?.overstayDetected ?? false;
-  if (overstay && intake.presence) {
-    await buildMitigationLetterPage(pdfDoc, regularFont, boldFont, intake.estate, intake.presence);
-    includedDocs.push({
-      id: "mitigation",
-      title: "Overstay Penalty Mitigation Letter",
-      included: true,
-    });
+  // --- Document 4: Embassy Clearance Letter ---
+  await buildEmbassyClearanceLetter(
+    pdfDoc, regularFont, boldFont,
+    intake.estate,
+    intake.presence,
+    overstayActive,
+    intake.parties
+  );
+  includedDocs.push({ id: "embassy_clearance", title: "Embassy Clearance Letter", included: true });
+
+  // --- Documents 5 & 6: Overstay track only ---
+  if (overstayActive && intake.presence) {
+    await buildMitigationLetterPage(pdfDoc, regularFont, boldFont, intake.estate, intake.presence, intake.parties);
+    includedDocs.push({ id: "mitigation", title: "Overstay Penalty Mitigation Letter", included: true });
+
+    await buildFineWaiverPetition(pdfDoc, regularFont, boldFont, intake.estate, intake.presence, intake.parties);
+    includedDocs.push({ id: "fine_waiver", title: "Fine Waiver Petition", included: true });
   } else {
-    includedDocs.push({
-      id: "mitigation",
-      title: "Overstay Penalty Mitigation Letter",
-      included: false,
-    });
+    includedDocs.push({ id: "mitigation", title: "Overstay Penalty Mitigation Letter", included: false });
+    includedDocs.push({ id: "fine_waiver", title: "Fine Waiver Petition", included: false });
   }
 
   const packetId = generateId("pkt");
@@ -68,16 +88,29 @@ export async function buildDocumentPacket(
   if (options.watermarked) {
     await applyPreviewWatermark(pdfDoc, boldFont);
   } else {
+    // Verified copy: stamp footer on every page (made larger and more prominent)
     const stamp = generateVerificationStamp(packetId);
     const pages = pdfDoc.getPages();
     for (const page of pages) {
       const { width } = page.getSize();
-      page.drawText(stamp.display, {
-        x: width / 2 - regularFont.widthOfTextAtSize(stamp.display, 7) / 2,
-        y: 16,
+
+      // Light banner behind the stamp so it's always visible regardless of content
+      page.drawRectangle({
+        x: 0, y: 0, width, height: 28,
+        color: rgb(0.95, 0.95, 0.98),
+        borderColor: rgb(0.8, 0.8, 0.88),
+        borderWidth: 0.5,
+      });
+
+      // Verification stamp text - centred, now clearly visible
+      const stampText = stamp.display;
+      const textWidth = regularFont.widthOfTextAtSize(stampText, 7);
+      page.drawText(stampText, {
+        x: Math.max(8, width / 2 - textWidth / 2),
+        y: 10,
         size: 7,
         font: regularFont,
-        color: rgb(0.3, 0.3, 0.34),
+        color: rgb(0.2, 0.2, 0.5),
       });
     }
   }

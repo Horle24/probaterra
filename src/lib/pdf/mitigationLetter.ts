@@ -1,6 +1,7 @@
 import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
-import { EstateBasics, JURISDICTIONS, PresenceCalculation } from "@/lib/types";
+import { EstateBasics, JURISDICTIONS, PacketParties, PresenceCalculation } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
+import { embedSignature } from "./embedSignature";
 
 const MARGIN = 56;
 const PAGE_WIDTH = 612;
@@ -43,7 +44,7 @@ function drawParagraph(
 }
 
 /**
- * Builds the "Overstay Penalty Mitigation Letter" — only included in the
+ * Builds the "Overstay Penalty Mitigation Letter" - only included in the
  * packet when the presence calculator flags an overstay (>= threshold
  * days). Formal petition addressed to immigration authorities explaining
  * the overstay was due to the decedent's illness/passing and requesting
@@ -54,7 +55,8 @@ export async function buildMitigationLetterPage(
   regularFont: PDFFont,
   boldFont: PDFFont,
   estate: EstateBasics,
-  presence: PresenceCalculation
+  presence: PresenceCalculation,
+  parties: PacketParties | null = null
 ): Promise<void> {
   const page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let y = PAGE_HEIGHT - MARGIN;
@@ -76,7 +78,7 @@ export async function buildMitigationLetterPage(
     color: rgb(0.15, 0.15, 0.17),
   });
   y -= 18;
-  page.drawText(jurisdictionLabel(estate.targetJurisdiction || "—"), {
+  page.drawText(jurisdictionLabel(estate.targetJurisdiction || "-"), {
     x: MARGIN,
     y,
     size: 11,
@@ -85,7 +87,7 @@ export async function buildMitigationLetterPage(
   });
   y -= 30;
 
-  page.drawText("RE: PETITION FOR WAIVER OF OVERSTAY PENALTY — ESTATE MATTER", {
+  page.drawText("RE: PETITION FOR WAIVER OF OVERSTAY PENALTY - ESTATE MATTER", {
     x: MARGIN,
     y,
     size: 13,
@@ -94,13 +96,15 @@ export async function buildMitigationLetterPage(
   });
   y -= 26;
 
+  const reportedDays = parties?.overstayDays ?? presence.totalConsecutiveDays;
+
   const intro = `This letter is submitted on behalf of the estate of ${
     estate.deceasedName || "the deceased"
   } ("the Decedent") in connection with a recorded period of physical presence in ${jurisdictionLabel(
     estate.targetJurisdiction || "the jurisdiction"
   )} that exceeded the standard ${
     presence.overstayThreshold
-  }-day threshold, totaling ${presence.totalConsecutiveDays} consecutive days as documented in the accompanying Chronological Travel Timeline Schedule (Document 2 of this packet).`;
+  }-day threshold, totaling ${reportedDays} consecutive days as documented in the accompanying Chronological Travel Timeline Schedule (Document 2 of this packet).`;
 
   y = drawParagraph(page, regularFont, intro, MARGIN, y, PAGE_WIDTH - MARGIN * 2);
   y -= 12;
@@ -112,48 +116,37 @@ export async function buildMitigationLetterPage(
   y = drawParagraph(page, regularFont, explanation, MARGIN, y, PAGE_WIDTH - MARGIN * 2);
   y -= 12;
 
-  const request = `We respectfully request that your office: (1) waive any monetary penalty associated with the overstay period identified above; (2) confirm that no adverse immigration record will attach to the Decedent's estate or surviving family members as a result of this overstay; and (3) acknowledge receipt of this petition in writing for inclusion in the probate file. Supporting documentation — including the Affidavit of Assets & Lineage and the Chronological Travel Timeline Schedule — is enclosed with this petition.`;
+  const request = `We respectfully request that your office: (1) waive any monetary penalty associated with the overstay period identified above; (2) confirm that no adverse immigration record will attach to the Decedent's estate or surviving family members as a result of this overstay; and (3) acknowledge receipt of this petition in writing for inclusion in the probate file. Supporting documentation - including the Affidavit of Assets & Lineage and the Chronological Travel Timeline Schedule - is enclosed with this petition.`;
 
   y = drawParagraph(page, regularFont, request, MARGIN, y, PAGE_WIDTH - MARGIN * 2);
   y -= 24;
 
   page.drawText("Respectfully submitted,", {
-    x: MARGIN,
-    y,
-    size: 10.5,
-    font: regularFont,
-    color: rgb(0.15, 0.15, 0.17),
+    x: MARGIN, y, size: 10.5, font: regularFont, color: rgb(0.15, 0.15, 0.17),
   });
-  y -= 40;
+  y -= 20;
 
-  page.drawLine({
-    start: { x: MARGIN, y },
-    end: { x: MARGIN + 220, y },
-    thickness: 0.75,
-    color: rgb(0.3, 0.3, 0.34),
-  });
-  y -= 14;
+  // Signature A — same lawyer signature as Affidavit (per spec)
+  if (parties?.lawyerSignature) {
+    y = await embedSignature(pdfDoc, page, boldFont, parties.lawyerSignature, MARGIN, y, 240, 60);
+  } else {
+    const fallbackName = estate.filingLawyerName || "Filing Counsel";
+    page.drawText(fallbackName, { x: MARGIN + 2, y: y - 22, size: 20, font: boldFont, color: rgb(0.08, 0.08, 0.55), opacity: 0.9 });
+    page.drawLine({ start: { x: MARGIN, y: y - 28 }, end: { x: MARGIN + 180, y: y - 28 }, thickness: 1.2, color: rgb(0.08, 0.08, 0.55), opacity: 0.7 });
+    y -= 42;
+  }
+
   page.drawText("Signature of Filing Lawyer / Representative", {
-    x: MARGIN,
-    y,
-    size: 9,
-    font: regularFont,
-    color: rgb(0.4, 0.4, 0.44),
+    x: MARGIN, y, size: 9, font: regularFont, color: rgb(0.4, 0.4, 0.44),
   });
-  y -= 24;
-  page.drawText(`${estate.filingLawyerName || "—"}, ${estate.filingLawyerFirm || "—"}`, {
-    x: MARGIN,
-    y,
-    size: 10,
-    font: regularFont,
-    color: rgb(0.15, 0.15, 0.17),
+  y -= 20;
+  const lawyerName = parties?.lawyerSignature?.name || estate.filingLawyerName || "Filing Counsel";
+  const lawyerFirm = estate.filingLawyerFirm || "Probaterra Automated Legal Services";
+  page.drawText(`${lawyerName}, ${lawyerFirm}`, {
+    x: MARGIN, y, size: 10, font: regularFont, color: rgb(0.15, 0.15, 0.17),
   });
 
-  page.drawText("Probaterra · Document 3 of 3 · Overstay Penalty Mitigation Letter", {
-    x: MARGIN,
-    y: 36,
-    size: 8,
-    font: regularFont,
-    color: rgb(0.55, 0.55, 0.58),
+  page.drawText("Probaterra . Document 5 of packet . Overstay Penalty Mitigation Letter", {
+    x: MARGIN, y: 36, size: 8, font: regularFont, color: rgb(0.55, 0.55, 0.58),
   });
 }

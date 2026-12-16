@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { JURISDICTIONS } from "@/lib/types";
 
-export function StepEstateBasics({ onNext }: { onNext: () => void }) {
+export function StepEstateBasics({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   const { estate, updateEstate } = useWizard();
 
   const canContinue =
@@ -111,7 +111,10 @@ export function StepEstateBasics({ onNext }: { onNext: () => void }) {
           </div>
         </div>
 
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-between pt-2">
+          <Button variant="outline" onClick={onBack} size="lg">
+            Back
+          </Button>
           <Button disabled={!canContinue} onClick={onNext} size="lg">
             Continue to Flight Tickets
           </Button>

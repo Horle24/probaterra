@@ -3,13 +3,13 @@ import { PDFDocument, PDFFont, rgb, degrees } from "pdf-lib";
 /**
  * Stamps a diagonal "PREVIEW ONLY" watermark across every page of the
  * given PDFDocument, in place. Designed to be unmissable but not destroy
- * legibility of the underlying text — same intent as the CSS diagonal
+ * legibility of the underlying text - same intent as the CSS diagonal
  * overlay used in the in-browser preview.
  */
 export async function applyPreviewWatermark(
   pdfDoc: PDFDocument,
   font: PDFFont,
-  text = "PREVIEW ONLY — PAY TOKEN TO REMOVE"
+  text = "PREVIEW ONLY - PAY TOKEN TO REMOVE"
 ): Promise<void> {
   const pages = pdfDoc.getPages();
 

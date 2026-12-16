@@ -2,7 +2,7 @@ import crypto from "crypto";
 
 /**
  * Generates a deterministic-looking verification stamp for a finalized
- * (paid) document packet. This is NOT a legal cryptographic signature —
+ * (paid) document packet. This is NOT a legal cryptographic signature -
  * it's a SHA-256 digest of the packet metadata plus a timestamp, formatted
  * to look like a notarization stamp. It gives the footer something
  * concrete and unique per packet, which is the MVP's goal: signal
@@ -27,7 +27,7 @@ export function generateVerificationStamp(packetId: string): {
     .slice(0, 24)
     .toUpperCase();
 
-  const display = `VERIFIED COPY · ${hash} · ${new Date(timestamp).toUTCString()}`;
+  const display = `VERIFIED COPY . ${hash} . ${new Date(timestamp).toUTCString()}`;
 
   return { hash, timestamp, display };
 }

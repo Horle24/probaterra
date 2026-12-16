@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { EstateBasics, FlightRecord, IntakeData, PresenceCalculation, SavedCase } from "@/lib/types";
+import { EstateBasics, FlightRecord, IntakeData, OverstayChoice, PacketParties, PresenceCalculation, SavedCase } from "@/lib/types";
 import { calculatePresence } from "@/lib/presence";
 
 const EMPTY_ESTATE: EstateBasics = {
@@ -19,6 +19,8 @@ interface WizardContextValue {
   setStep: (step: number) => void;
   caseId: string | null;
   setCaseId: (id: string | null) => void;
+  overstayChoice: OverstayChoice;
+  setOverstayChoice: (choice: OverstayChoice) => void;
   estate: EstateBasics;
   updateEstate: (patch: Partial<EstateBasics>) => void;
   flights: FlightRecord[];
@@ -26,6 +28,8 @@ interface WizardContextValue {
   removeFlight: (id: string) => void;
   presence: PresenceCalculation | null;
   recalculatePresence: () => void;
+  parties: PacketParties | null;
+  setParties: (parties: PacketParties) => void;
   getIntakeData: () => IntakeData;
   loadCase: (savedCase: SavedCase) => void;
   reset: () => void;
@@ -40,12 +44,16 @@ export function WizardProvider({
   children: React.ReactNode;
   initialCase?: SavedCase;
 }) {
-  const [step, setStep] = React.useState(initialCase ? 3 : 0);
+  const [step, setStep] = React.useState(initialCase ? 5 : 0);
   const [caseId, setCaseId] = React.useState<string | null>(initialCase?.id ?? null);
+  const [overstayChoice, setOverstayChoice] = React.useState<OverstayChoice>(initialCase?.overstayChoice ?? null);
   const [estate, setEstate] = React.useState<EstateBasics>(initialCase?.estate ?? EMPTY_ESTATE);
   const [flights, setFlights] = React.useState<FlightRecord[]>(initialCase?.flights ?? []);
   const [presence, setPresence] = React.useState<PresenceCalculation | null>(
     initialCase?.presence ?? null
+  );
+  const [parties, setParties] = React.useState<PacketParties | null>(
+    initialCase?.parties ?? null
   );
 
   const updateEstate = React.useCallback((patch: Partial<EstateBasics>) => {
@@ -65,23 +73,27 @@ export function WizardProvider({
   }, [flights, estate.targetJurisdiction]);
 
   const getIntakeData = React.useCallback((): IntakeData => {
-    return { estate, flights, presence };
-  }, [estate, flights, presence]);
+    return { estate, flights, presence, overstayChoice, parties };
+  }, [estate, flights, presence, overstayChoice, parties]);
 
   const loadCase = React.useCallback((savedCase: SavedCase) => {
     setCaseId(savedCase.id);
+    setOverstayChoice(savedCase.overstayChoice ?? null);
     setEstate(savedCase.estate);
     setFlights(savedCase.flights);
     setPresence(savedCase.presence);
-    setStep(3); // jump straight to Review & Generate for a resumed case
+    setParties(savedCase.parties ?? null);
+    setStep(5); // jump to Review
   }, []);
 
   const reset = React.useCallback(() => {
     setStep(0);
     setCaseId(null);
+    setOverstayChoice(null);
     setEstate(EMPTY_ESTATE);
     setFlights([]);
     setPresence(null);
+    setParties(null);
   }, []);
 
   const value: WizardContextValue = {
@@ -89,6 +101,8 @@ export function WizardProvider({
     setStep,
     caseId,
     setCaseId,
+    overstayChoice,
+    setOverstayChoice,
     estate,
     updateEstate,
     flights,
@@ -96,6 +110,8 @@ export function WizardProvider({
     removeFlight,
     presence,
     recalculatePresence,
+    parties,
+    setParties,
     getIntakeData,
     loadCase,
     reset,

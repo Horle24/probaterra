@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const STEP_LABELS = ["Estate Basics", "Flight Tickets", "Presence Check", "Review & Generate"];
+const STEP_LABELS = ["Overstay?", "Estate Basics", "Flight Tickets", "Presence Check", "Signatures", "Review & Generate"];
 
 export function ProgressSteps({ currentStep }: { currentStep: number }) {
   return (
