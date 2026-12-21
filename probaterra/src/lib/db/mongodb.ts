@@ -1,52 +1,49 @@
 import { MongoClient } from "mongodb";
 
 /**
- * MongoDB connection singleton.
+ * MongoDB connection, created lazily on first use.
  *
- * In a serverless environment (Vercel), each function invocation may
- * reuse a warm container — so we cache the client promise on the global
- * object to avoid opening a new connection on every request. This is
- * the standard Next.js + MongoDB pattern recommended by Vercel.
+ * Why lazy: Next.js imports every route module while building ("Collecting
+ * page data"). If we connected (or threw for a missing variable) at import
+ * time, the build itself would fail whenever MONGODB_URI is absent or the
+ * database is unreachable from the build machine. Connecting only when a
+ * request actually needs the database keeps builds independent of it.
  *
- * MONGODB_URI must be set in your environment variables:
- *   - Locally:  add to .env.local
- *   - Vercel:   Settings → Environment Variables → MONGODB_URI
+ * The client promise is cached on `global` so warm serverless containers
+ * (Vercel) and dev hot-reloads reuse one connection instead of opening a
+ * new one per request.
+ *
+ * MONGODB_URI must be set at runtime:
+ *   - Locally:  .env.local
+ *   - Vercel:   Settings -> Environment Variables -> MONGODB_URI
  */
-
-const uri = process.env.MONGODB_URI;
-
-if (!uri) {
-  throw new Error(
-    "MONGODB_URI environment variable is not set. " +
-    "Add it to .env.local for local development, " +
-    "or to Vercel Environment Variables for production."
-  );
-}
-
-let client: MongoClient;
-let clientPromise: Promise<MongoClient>;
 
 declare global {
   // Using var is required by TypeScript for global namespace augmentation
   var _mongoClientPromise: Promise<MongoClient> | undefined; // NOSONAR
 }
 
-if (process.env.NODE_ENV === "development") {
-  // In development, use a global variable so the connection
-  // is reused across hot-reloads (avoids connection limit exhaustion).
-  if (!global._mongoClientPromise) {
-    client = new MongoClient(uri);
-    global._mongoClientPromise = client.connect();
-  }
-  clientPromise = global._mongoClientPromise;
-} else {
-  // In production (Vercel), create a new client per cold start.
-  // Warm containers will reuse this module-level promise.
-  client = new MongoClient(uri);
-  clientPromise = client.connect();
-}
-
-export default clientPromise;
-
-/** Database name — change this if you want a different Atlas DB name */
+/** Database name inside your Atlas cluster */
 export const DB_NAME = "probaterra";
+
+export function getClient(): Promise<MongoClient> {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    // Thrown at request time (not build time) so the error shows up clearly
+    // in the function logs of whichever route needed the database.
+    throw new Error(
+      "MONGODB_URI environment variable is not set. " +
+        "Add it to .env.local for local development, " +
+        "or to Vercel Environment Variables for production, then redeploy."
+    );
+  }
+
+  if (!global._mongoClientPromise) {
+    global._mongoClientPromise = new MongoClient(uri).connect().catch((err) => {
+      // Don't cache a failed connection: let the next request try again.
+      global._mongoClientPromise = undefined;
+      throw err;
+    });
+  }
+  return global._mongoClientPromise;
+}

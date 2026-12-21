@@ -1,5 +1,5 @@
 import { Collection, WithId } from "mongodb";
-import clientPromise, { DB_NAME } from "./mongodb";
+import { getClient, DB_NAME } from "./mongodb";
 import { User, SavedCase } from "@/lib/types";
 
 /**
@@ -17,7 +17,7 @@ import { User, SavedCase } from "@/lib/types";
  */
 
 async function getDb() {
-  const client = await clientPromise;
+  const client = await getClient();
   return client.db(DB_NAME);
 }
 
