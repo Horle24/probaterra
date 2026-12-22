@@ -16,7 +16,7 @@ export default async function WizardPage({
   }
 
   const { resume } = await searchParams;
-  const initialCase = resume ? getCaseById(resume, session.user.id) ?? undefined : undefined;
+  const initialCase = resume ? (await getCaseById(resume, session.user.id)) ?? undefined : undefined;
 
   return (
     <div className="min-h-screen bg-slate-50">

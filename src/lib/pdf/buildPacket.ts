@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { IntakeData, GeneratedPacket } from "@/lib/types";
+import { resolveStay } from "./stay";
 import { generateId } from "@/lib/utils";
 import { buildCoverLetter } from "./coverLetter";
 import { buildAffidavitPage } from "./affidavit";
@@ -38,7 +39,7 @@ export async function buildDocumentPacket(
     intake.presence?.overstayDetected ||
     intake.overstayChoice === "yes";
 
-  const totalDays = intake.parties?.overstayDays ?? intake.presence?.totalConsecutiveDays ?? 0;
+  const totalDays = resolveStay(intake.presence, intake.parties, !!overstayActive).totalDays;
   const includedDocs: GeneratedPacket["documents"] = [];
 
   // --- Document 1: Cover Letter ---

@@ -16,7 +16,7 @@ interface UploadingFile {
 }
 
 export function StepFlightUpload({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
-  const { flights, addFlight, removeFlight } = useWizard();
+  const { flights, addFlight, removeFlight, estate } = useWizard();
   const [uploading, setUploading] = React.useState<UploadingFile[]>([]);
 
   const onDrop = React.useCallback(
@@ -27,6 +27,9 @@ export function StepFlightUpload({ onNext, onBack }: { onNext: () => void; onBac
         try {
           const formData = new FormData();
           formData.append("file", file);
+          if (estate.targetJurisdiction) {
+            formData.append("targetJurisdiction", estate.targetJurisdiction);
+          }
 
           const res = await fetch("/api/ocr/extract", { method: "POST", body: formData });
           const data = await res.json();
@@ -52,7 +55,7 @@ export function StepFlightUpload({ onNext, onBack }: { onNext: () => void; onBac
         }
       }
     },
-    [addFlight]
+    [addFlight, estate.targetJurisdiction]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({

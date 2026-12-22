@@ -10,7 +10,7 @@ export default async function CasesPage() {
     redirect("/login?callbackUrl=/cases");
   }
 
-  const cases = listCasesForUser(session.user.id);
+  const cases = await listCasesForUser(session.user.id);
 
   return (
     <div className="min-h-screen bg-slate-50">

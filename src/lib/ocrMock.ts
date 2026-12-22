@@ -54,13 +54,41 @@ function seededDateOffset(seed: string, baseDate: Date, maxOffsetDays: number): 
   return d;
 }
 
+
+/**
+ * When the lawyer has already chosen a target jurisdiction, make the mock
+ * ticket an inbound flight to that country so the demo flow produces
+ * coherent presence data (a real OCR would read this from the ticket).
+ * Only airports with known coordinates are used, so the arrival time is
+ * still calculated from real distance.
+ */
+function inboundRouteFor(
+  seed: string,
+  targetJurisdiction?: string
+): { origin: string; destination: string } | null {
+  if (!targetJurisdiction) return null;
+  const def = getJurisdiction(targetJurisdiction);
+  if (!def) return null;
+
+  const known = def.airports.filter((code) => AIRPORTS[code]);
+  if (known.length === 0) return null;
+
+  const destCode = known[seededIndex(seed + "dest", known.length)];
+  // Fly in from Lagos, unless the target country is Nigeria itself.
+  const originCode = def.airports.includes("LOS") ? "LHR" : "LOS";
+
+  const fmt = (code: string) => `${AIRPORTS[code].city} (${code})`;
+  return { origin: fmt(originCode), destination: fmt(destCode) };
+}
+
 export interface OcrExtractionResult {
   flight: FlightRecord;
   rawTextPreview: string;
   warnings: string[];
 }
 
-import { calculateArrivalDate } from "./flightDistance";
+import { calculateArrivalDate, AIRPORTS } from "./flightDistance";
+import { getJurisdiction } from "./jurisdictions";
 
 /**
  * Simulates OCR + parsing for one uploaded file.
@@ -72,11 +100,14 @@ import { calculateArrivalDate } from "./flightDistance";
 export function extractFlightDataMock(
   fileName: string,
   fileSizeBytes: number,
-  anchorDate: Date = new Date()
+  anchorDate: Date = new Date(),
+  targetJurisdiction?: string
 ): OcrExtractionResult {
   const seed = `${fileName}-${fileSizeBytes}`;
   const airline = AIRLINES[seededIndex(seed, AIRLINES.length)];
-  const route = ROUTE_PAIRS[seededIndex(seed + "route", ROUTE_PAIRS.length)];
+  const route =
+    inboundRouteFor(seed, targetJurisdiction) ??
+    ROUTE_PAIRS[seededIndex(seed + "route", ROUTE_PAIRS.length)];
 
   // Push the "ticket" somewhere in the recent past relative to anchor date
   const departure = seededDateOffset(seed + "dep", new Date(anchorDate.getTime() - 1000 * 60 * 60 * 24 * 150), 90);

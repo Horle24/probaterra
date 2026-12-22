@@ -2,6 +2,7 @@ import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
 import { EstateBasics, JURISDICTIONS, PacketParties, PresenceCalculation } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { embedSignature } from "./embedSignature";
+import { resolveStay } from "./stay";
 
 const MARGIN = 56;
 const PAGE_WIDTH = 612;
@@ -38,9 +39,7 @@ export async function buildFineWaiverPetition(
   const page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let y = PAGE_HEIGHT - MARGIN;
   const jLabel = jurisdictionLabel(estate.targetJurisdiction || "-");
-  const daysOver = parties?.overstayDays != null
-    ? parties.overstayDays
-    : Math.max(0, presence.totalConsecutiveDays - presence.overstayThreshold);
+  const { totalDays, daysOver, threshold } = resolveStay(presence, parties, true);
   // Rough illustrative fine calculation: $50 per day over threshold
   const estimatedFine = daysOver * 50;
 
@@ -57,7 +56,7 @@ export async function buildFineWaiverPetition(
   });
   y -= 26;
 
-  const intro = `This petition is submitted by the undersigned legal representative on behalf of the estate of the late ${estate.deceasedName || "the deceased"} in respectful application for a full waiver of all immigration overstay fines and associated penalties arising from the decedent's recorded presence in ${jLabel} of ${presence.totalConsecutiveDays} days - a period exceeding the permitted threshold of ${presence.overstayThreshold} days by ${daysOver} days.`;
+  const intro = `This petition is submitted by the undersigned legal representative on behalf of the estate of the late ${estate.deceasedName || "the deceased"} in respectful application for a full waiver of all immigration overstay fines and associated penalties arising from the decedent's recorded presence in ${jLabel} of ${totalDays} days - a period exceeding the permitted threshold of ${threshold} days by ${daysOver} days.`;
   y = drawParagraph(page, regularFont, intro, MARGIN, y, PAGE_WIDTH - MARGIN * 2);
   y -= 12;
 

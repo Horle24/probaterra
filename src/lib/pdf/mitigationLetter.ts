@@ -2,6 +2,7 @@ import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
 import { EstateBasics, JURISDICTIONS, PacketParties, PresenceCalculation } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { embedSignature } from "./embedSignature";
+import { resolveStay } from "./stay";
 
 const MARGIN = 56;
 const PAGE_WIDTH = 612;
@@ -96,7 +97,7 @@ export async function buildMitigationLetterPage(
   });
   y -= 26;
 
-  const reportedDays = parties?.overstayDays ?? presence.totalConsecutiveDays;
+  const reportedDays = resolveStay(presence, parties, true).totalDays;
 
   const intro = `This letter is submitted on behalf of the estate of ${
     estate.deceasedName || "the deceased"

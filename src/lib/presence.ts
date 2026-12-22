@@ -5,6 +5,7 @@ import {
   PresenceSegment,
 } from "./types";
 import { daysBetween } from "./utils";
+import { locationInJurisdiction } from "./jurisdictions";
 
 /**
  * Calculates total consecutive days spent in the target country based on
@@ -18,7 +19,7 @@ import { daysBetween } from "./utils";
  */
 export function calculatePresence(
   flights: FlightRecord[],
-  targetJurisdictionLabel: string,
+  targetJurisdiction: string,
   thresholdDays: number = OVERSTAY_THRESHOLD_DAYS
 ): PresenceCalculation {
   if (flights.length === 0) {
@@ -40,13 +41,10 @@ export function calculatePresence(
   const segments: PresenceSegment[] = [];
   let totalDays = 0;
 
-  const normalizedTarget = targetJurisdictionLabel.toLowerCase();
-
   for (let i = 0; i < sorted.length; i++) {
     const flight = sorted[i];
-    const isEntryToTarget = flight.destination
-      .toLowerCase()
-      .includes(normalizedTarget.split("_")[0]); // loose match for MVP
+    // Match by IATA airport code via the jurisdiction registry
+    const isEntryToTarget = locationInJurisdiction(flight.destination, targetJurisdiction);
 
     if (!isEntryToTarget) continue;
 
@@ -56,7 +54,7 @@ export function calculatePresence(
     // and we count through today.
     const departureFlight = sorted
       .slice(i + 1)
-      .find((f) => f.origin.toLowerCase().includes(normalizedTarget.split("_")[0]));
+      .find((f) => locationInJurisdiction(f.origin, targetJurisdiction));
 
     const exit = departureFlight ? departureFlight.departureDate : new Date().toISOString();
     const segmentDays = daysBetween(entry, exit);

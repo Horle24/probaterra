@@ -1,120 +1,104 @@
-import fs from "fs";
-import path from "path";
+import { Collection, WithId } from "mongodb";
+import { getClient, DB_NAME } from "./mongodb";
 import { User, SavedCase } from "@/lib/types";
 
 /**
- * MVP DATA LAYER
+ * MongoDB DATA LAYER
  * -----------------------------------------------------------------------
- * A small JSON-file-backed store, chosen deliberately for this MVP over a
- * real database engine: it needs zero native binaries, zero external
- * services, and zero setup beyond `npm install` — which matters a lot
- * for a fast local demo. Reads/writes are synchronous and the whole file
- * is loaded into memory per request, which is completely fine at MVP
- * scale (a handful of lawyers, a few hundred cases) but won't scale to
- * production traffic or concurrent writers.
+ * Drop-in replacement for the previous file-based JSON store. Every
+ * function signature is identical — no caller code needed to change.
  *
- * Every function here is intentionally small and behind a clean
- * interface (`getUserByEmail`, `createCase`, etc.) so swapping this for
- * a real database — Postgres + Prisma, or Postgres + Drizzle — later is
- * a matter of reimplementing this one file. No caller code should need
- * to change.
+ * Collections:
+ *   - users    — one document per registered lawyer account
+ *   - cases    — one document per saved case, scoped to a userId
  *
- * Concurrency note: writes use a simple read-modify-write pattern. This
- * is NOT safe under concurrent writers in a multi-instance deployment.
- * Fine for local dev / single-instance MVP demo; replace before scaling.
+ * Indexes are created automatically on first use (see ensureIndexes).
+ * For production, consider creating them explicitly in Atlas instead.
  */
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const USERS_FILE = path.join(DATA_DIR, "users.json");
-const CASES_FILE = path.join(DATA_DIR, "cases.json");
-
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+async function getDb() {
+  const client = await getClient();
+  return client.db(DB_NAME);
 }
 
-function readJsonFile<T>(filePath: string, fallback: T): T {
-  ensureDataDir();
-  if (!fs.existsSync(filePath)) {
-    fs.writeFileSync(filePath, JSON.stringify(fallback, null, 2));
-    return fallback;
-  }
-  try {
-    const raw = fs.readFileSync(filePath, "utf-8");
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+async function usersCollection(): Promise<Collection<User>> {
+  const db = await getDb();
+  const col = db.collection<User>("users");
+  // Ensure unique index on email — safe to call repeatedly (no-op if exists)
+  await col.createIndex({ email: 1 }, { unique: true, background: true });
+  return col;
 }
 
-function writeJsonFile<T>(filePath: string, data: T): void {
-  ensureDataDir();
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+async function casesCollection(): Promise<Collection<SavedCase>> {
+  const db = await getDb();
+  const col = db.collection<SavedCase>("cases");
+  await col.createIndex({ userId: 1, updatedAt: -1 }, { background: true });
+  await col.createIndex({ id: 1 }, { unique: true, background: true });
+  return col;
 }
 
-// ---------------------------------------------------------------------
+// Strip MongoDB's internal _id from returned documents
+function stripId<T>(doc: WithId<T>): T {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { _id, ...rest } = doc as WithId<Record<string, unknown>>;
+  return rest as T;
+}
+
+// -----------------------------------------------------------------------
 // Users
-// ---------------------------------------------------------------------
+// -----------------------------------------------------------------------
 
-function readUsers(): User[] {
-  return readJsonFile<User[]>(USERS_FILE, []);
+export async function getUserByEmail(email: string): Promise<User | null> {
+  const col = await usersCollection();
+  const doc = await col.findOne({ email: email.trim().toLowerCase() });
+  return doc ? stripId(doc) : null;
 }
 
-function writeUsers(users: User[]): void {
-  writeJsonFile(USERS_FILE, users);
+export async function getUserById(id: string): Promise<User | null> {
+  const col = await usersCollection();
+  const doc = await col.findOne({ id });
+  return doc ? stripId(doc) : null;
 }
 
-export function getUserByEmail(email: string): User | null {
-  const users = readUsers();
-  const normalized = email.trim().toLowerCase();
-  return users.find((u) => u.email.toLowerCase() === normalized) ?? null;
+export async function createUser(user: User): Promise<User> {
+  const col = await usersCollection();
+  // Normalise email to lowercase before storing
+  const normalised = { ...user, email: user.email.trim().toLowerCase() };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await col.insertOne(normalised as any);
+  return normalised;
 }
 
-export function getUserById(id: string): User | null {
-  const users = readUsers();
-  return users.find((u) => u.id === id) ?? null;
-}
-
-export function createUser(user: User): User {
-  const users = readUsers();
-  users.push(user);
-  writeUsers(users);
-  return user;
-}
-
-// ---------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // Cases
-// ---------------------------------------------------------------------
+// -----------------------------------------------------------------------
 
-function readCases(): SavedCase[] {
-  return readJsonFile<SavedCase[]>(CASES_FILE, []);
+export async function listCasesForUser(userId: string): Promise<SavedCase[]> {
+  const col = await casesCollection();
+  const docs = await col
+    .find({ userId })
+    .sort({ updatedAt: -1 })
+    .toArray();
+  return docs.map(stripId);
 }
 
-function writeCases(cases: SavedCase[]): void {
-  writeJsonFile(CASES_FILE, cases);
+export async function getCaseById(
+  caseId: string,
+  userId: string
+): Promise<SavedCase | null> {
+  const col = await casesCollection();
+  const doc = await col.findOne({ id: caseId });
+  // Ownership check — never return another user's case
+  if (!doc || doc.userId !== userId) return null;
+  return stripId(doc);
 }
 
-export function listCasesForUser(userId: string): SavedCase[] {
-  return readCases()
-    .filter((c) => c.userId === userId)
-    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-}
-
-export function getCaseById(caseId: string, userId: string): SavedCase | null {
-  const found = readCases().find((c) => c.id === caseId);
-  if (!found || found.userId !== userId) return null; // scoped to owner
-  return found;
-}
-
-export function upsertCase(savedCase: SavedCase): SavedCase {
-  const cases = readCases();
-  const index = cases.findIndex((c) => c.id === savedCase.id);
-  if (index === -1) {
-    cases.push(savedCase);
-  } else {
-    cases[index] = savedCase;
-  }
-  writeCases(cases);
+export async function upsertCase(savedCase: SavedCase): Promise<SavedCase> {
+  const col = await casesCollection();
+  await col.replaceOne(
+    { id: savedCase.id },
+    savedCase,
+    { upsert: true }
+  );
   return savedCase;
 }

@@ -2,22 +2,12 @@
 // Keeping these in one file makes it easy to see the full data shape
 // that flows from the intake wizard through to PDF generation.
 
-export type Jurisdiction =
-  | "united_states"
-  | "united_kingdom"
-  | "canada"
-  | "nigeria"
-  | "ireland"
-  | "south_africa";
+import type { Jurisdiction } from "./jurisdictions";
 
-export const JURISDICTIONS: { value: Jurisdiction; label: string }[] = [
-  { value: "united_states", label: "United States" },
-  { value: "united_kingdom", label: "United Kingdom" },
-  { value: "canada", label: "Canada" },
-  { value: "nigeria", label: "Nigeria" },
-  { value: "ireland", label: "Ireland" },
-  { value: "south_africa", label: "South Africa" },
-];
+// Jurisdictions live in a single registry (src/lib/jurisdictions.ts).
+// Re-exported here so existing imports from "@/lib/types" keep working.
+export { JURISDICTIONS } from "./jurisdictions";
+export type { Jurisdiction } from "./jurisdictions";
 
 /** Step 1 — Estate Basics */
 export interface EstateBasics {

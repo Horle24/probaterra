@@ -38,7 +38,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = extractFlightDataMock(file.name, file.size);
+    const target = formData.get("targetJurisdiction");
+    const result = extractFlightDataMock(
+      file.name,
+      file.size,
+      new Date(),
+      typeof target === "string" && target ? target : undefined
+    );
 
     return NextResponse.json({
       flight: result.flight,

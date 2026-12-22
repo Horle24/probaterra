@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const cases = listCasesForUser(session.user.id);
+  const cases = await listCasesForUser(session.user.id);
   return NextResponse.json({ cases });
 }
 
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
-    const saved = upsertCase(savedCase);
+    const saved = await upsertCase(savedCase);
     return NextResponse.json({ case: saved });
   } catch (err) {
     console.error("Failed to save case:", err);

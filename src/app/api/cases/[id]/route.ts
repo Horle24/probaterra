@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   const { id } = await params;
-  const found = getCaseById(id, session.user.id);
+  const found = await getCaseById(id, session.user.id);
 
   if (!found) {
     return NextResponse.json({ error: "Case not found." }, { status: 404 });

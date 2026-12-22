@@ -2,6 +2,7 @@ import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
 import { EstateBasics, JURISDICTIONS, PacketParties, PresenceCalculation } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { embedSignature } from "./embedSignature";
+import { resolveStay } from "./stay";
 
 const MARGIN = 56;
 const PAGE_WIDTH = 612;
@@ -67,10 +68,9 @@ export async function buildEmbassyClearanceLetter(
   y = drawParagraph(page, regularFont, body1, MARGIN, y, PAGE_WIDTH - MARGIN * 2);
   y -= 12;
 
-  const totalDays = parties?.overstayDays ?? presence?.totalConsecutiveDays ?? 0;
-  const daysOver = Math.max(0, totalDays - (presence?.overstayThreshold ?? 90));
+  const { totalDays, daysOver, threshold } = resolveStay(presence, parties, overstayDetected);
   const body2 = overstayDetected
-    ? `Records indicate that the deceased was present in ${jLabel} for a total of ${totalDays} consecutive days, exceeding the standard 90-day threshold by ${daysOver} days. Following review of the accompanying Overstay Penalty Mitigation Letter and Fine Waiver Petition, and having considered the exceptional and compassionate circumstances presented - namely the medical emergency and subsequent passing of the individual - the Embassy is satisfied that the overstay was involuntary and not the result of any deliberate disregard for immigration requirements.`
+    ? `Records indicate that the deceased was present in ${jLabel} for a total of ${totalDays} consecutive days, exceeding the standard ${threshold}-day threshold by ${daysOver} days. Following review of the accompanying Overstay Penalty Mitigation Letter and Fine Waiver Petition, and having considered the exceptional and compassionate circumstances presented - namely the medical emergency and subsequent passing of the individual - the Embassy is satisfied that the overstay was involuntary and not the result of any deliberate disregard for immigration requirements.`
     : `Records confirm the deceased was present in ${jLabel} for a period of ${totalDays} days, which was within the lawful limit. No immigration violations were recorded during this period.`;
   y = drawParagraph(page, regularFont, body2, MARGIN, y, PAGE_WIDTH - MARGIN * 2);
   y -= 12;
@@ -85,8 +85,13 @@ export async function buildEmbassyClearanceLetter(
   page.drawRectangle({ x: PAGE_WIDTH - MARGIN - 120, y: y - 60, width: 120, height: 60, borderColor: OFFICIAL_BLUE, borderWidth: 1.5, color: rgb(0.96, 0.96, 0.99) });
   page.drawText("OFFICIAL SEAL", { x: PAGE_WIDTH - MARGIN - 105, y: y - 22, size: 8, font: boldFont, color: OFFICIAL_BLUE });
   page.drawText("EMBASSY OF", { x: PAGE_WIDTH - MARGIN - 105, y: y - 34, size: 7, font: regularFont, color: OFFICIAL_BLUE });
-  const shortLabel = jLabel.toUpperCase().slice(0, 16);
-  page.drawText(shortLabel, { x: PAGE_WIDTH - MARGIN - 105, y: y - 46, size: 7, font: boldFont, color: OFFICIAL_BLUE });
+  // Shrink-to-fit instead of truncating, so long names ("Trinidad and Tobago",
+  // "United Arab Emirates") print in full inside the seal box.
+  const sealLabel = jLabel.toUpperCase();
+  const sealMaxWidth = 104;
+  const sealNatural = boldFont.widthOfTextAtSize(sealLabel, 7);
+  const sealSize = sealNatural > sealMaxWidth ? (7 * sealMaxWidth) / sealNatural : 7;
+  page.drawText(sealLabel, { x: PAGE_WIDTH - MARGIN - 105, y: y - 46, size: sealSize, font: boldFont, color: OFFICIAL_BLUE });
 
   const officerName = parties?.embassy?.officerName || "Consular Officer";
   const officerTitle = parties?.embassy?.officerTitle || "Senior Consular Officer";
