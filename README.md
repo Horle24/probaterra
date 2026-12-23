@@ -296,6 +296,15 @@ timestamping authority, or at minimum a server-only-secret HMAC) plus a
 public verification endpoint a recipient (court clerk, immigration
 office) could use to check authenticity.
 
+### Adding a target jurisdiction
+All selectable countries live in one file: `src/lib/jurisdictions.ts`.
+Add one line with a `value` (lowercase, underscores), a plain-ASCII `label`,
+and the country's IATA `airports` codes. The dropdown, the presence
+calculator (which matches flights to a country by airport code), and the PDF
+labels all pick it up automatically. For distance-based arrival times, also
+add the airport's coordinates to `AIRPORTS` in `src/lib/flightDistance.ts`.
+Never rename an existing `value`, because saved cases store it.
+
 ### Jurisdiction-specific legal templates
 The current Affidavit and Mitigation Letter templates are structural MVP
 placeholders, not reviewed legal language. Before any real filing, have
